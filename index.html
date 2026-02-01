@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Bill Wizard</title>
+
+<style>
+*{box-sizing:border-box;}
+
+body{
+  font-family:-apple-system,system-ui;
+  background:#f2f2f7;
+  max-width:430px;
+  margin:auto;
+  padding:16px;
+  color:#111;
+}
+
+/* TOP BAR */
+.topbar{
+  display:flex;
+  justify-content:space-between;
+  font-size:14px;
+  margin-bottom:8px;
+}
+
+.money{
+  color:#16a34a;
+  font-weight:600;
+}
+
+h2{
+  text-align:center;
+  margin-top:4px;
+}
+
+.card{
+  background:white;
+  padding:20px;
+  border-radius:18px;
+  box-shadow:0 4px 12px rgba(0,0,0,0.05);
+}
+
+button{
+  width:100%;
+  padding:14px;
+  border:none;
+  border-radius:12px;
+  font-size:16px;
+  margin-top:12px;
+  background:#007aff;
+  color:white;
+}
+
+button.gray{
+  background:#e5e5ea;
+  color:black;
+}
+
+button.red{
+  background:#ff3b30;
+}
+
+input{
+  width:100%;
+  padding:12px;
+  border-radius:12px;
+  border:1px solid #ddd;
+  margin-top:8px;
+  font-size:16px;
+}
+
+.hidden{display:none;}
+
+.bill{
+  background:#f9f9f9;
+  padding:12px;
+  border-radius:12px;
+  margin-top:8px;
+  border:2px solid transparent;
+}
+
+.bill.selected{
+  border-color:#007aff;
+  background:#eef5ff;
+}
+
+.small{
+  font-size:13px;
+  color:#666;
+  margin-top:12px;
+}
+</style>
+</head>
+
+<body>
+
+<!-- TOP STATUS BAR -->
+<div class="topbar">
+  <div id="today"></div>
+  <div class="money" id="balDisplay">$0.00</div>
+</div>
+
+<h2>Bill Wizard</h2>
+
+<div class="card">
+
+<!-- STEP 1 -->
+<div id="s1">
+<div>Current Balance</div>
+<input id="balance" type="number" oninput="updateBalance()">
+
+<div>Safety Buffer</div>
+<input id="buffer" type="number">
+
+<button onclick="next(2)">Next</button>
+</div>
+
+<!-- STEP 2 -->
+<div id="s2" class="hidden">
+<h3>Recurring Bills</h3>
+
+<input id="billName" placeholder="Bill name">
+<input id="billAmt" placeholder="Amount" type="number">
+<input id="billDay" placeholder="Day of month (1-31)" type="number">
+
+<button onclick="addBill()">Add Bill</button>
+
+<div id="billList"></div>
+
+<button id="deleteBtn" class="red hidden" onclick="deleteBill()">Delete Selected Bill</button>
+
+<button onclick="back(1)" class="gray">Back</button>
+<button onclick="next(3)">Next</button>
+</div>
+
+<!-- STEP 3 -->
+<div id="s3" class="hidden">
+<h3>Select Bills Already Paid</h3>
+<div id="paidList"></div>
+
+<button onclick="back(2)" class="gray">Back</button>
+<button onclick="calc()">Calculate</button>
+</div>
+
+<!-- RESULT -->
+<div id="result" class="hidden">
+<h3>Safe to Spend</h3>
+<div id="out" style="font-size:24px;font-weight:700;"></div>
+<button onclick="restart()">Start Over</button>
+</div>
+
+<div class="small">
+Bills use day-of-month withdrawal dates.  
+Days-until helps prevent mistakes.
+</div>
+
+</div>
+
+<script>
+let db=JSON.parse(localStorage.getItem("billwiz"))||{bills:[]};
+let selectedIndex=null;
+
+/* DATE DISPLAY */
+let d=new Date();
+today.innerText=d.toLocaleDateString(undefined,{
+month:"short",day:"numeric",year:"numeric"
+});
+
+/* BALANCE DISPLAY */
+function updateBalance(){
+let val=+balance.value||0;
+balDisplay.innerText="$"+val.toFixed(2);
+}
+
+function save(){
+localStorage.setItem("billwiz",JSON.stringify(db));
+}
+
+function next(n){showStep(n);}
+function back(n){showStep(n);}
+
+function showStep(n){
+["s1","s2","s3","result"].forEach(id=>{
+document.getElementById(id).classList.add("hidden");
+});
+document.getElementById("s"+n).classList.remove("hidden");
+renderBills();
+renderPaid();
+}
+
+function daysUntil(day){
+let t=new Date();
+let target=new Date(t.getFullYear(),t.getMonth(),day);
+if(target<t){
+target=new Date(t.getFullYear(),t.getMonth()+1,day);
+}
+return Math.ceil((target-t)/(1000*60*60*24));
+}
+
+function addBill(){
+let n=billName.value.trim();
+let a=+billAmt.value;
+let d=+billDay.value;
+if(!n||!a||!d) return;
+
+db.bills.push({name:n,amt:a,day:d});
+save();
+
+billName.value="";
+billAmt.value="";
+billDay.value="";
+renderBills();
+}
+
+function renderBills(){
+billList.innerHTML="";
+selectedIndex=null;
+deleteBtn.classList.add("hidden");
+
+db.bills.forEach((b,i)=>{
+let div=document.createElement("div");
+div.className="bill";
+div.innerHTML=b.name+" - $"+b.amt+
+"<br><span class='small'>"+daysUntil(b.day)+" days until</span>";
+
+div.onclick=()=>{
+document.querySelectorAll(".bill").forEach(x=>x.classList.remove("selected"));
+div.classList.add("selected");
+selectedIndex=i;
+deleteBtn.classList.remove("hidden");
+};
+
+billList.appendChild(div);
+});
+}
+
+function deleteBill(){
+if(selectedIndex===null) return;
+if(confirm("Delete this bill?")){
+db.bills.splice(selectedIndex,1);
+save();
+renderBills();
+}
+}
+
+function renderPaid(){
+paidList.innerHTML="";
+db.bills.forEach((b,i)=>{
+paidList.innerHTML+=
+'<div class="bill"><label><input type="checkbox" id="p'+i+'"> '+b.name+' - $'+b.amt+'</label></div>';
+});
+}
+
+function calc(){
+let bal=+balance.value||0;
+let buf=+buffer.value||0;
+let unpaid=0;
+
+db.bills.forEach((b,i)=>{
+if(!document.getElementById("p"+i).checked){
+unpaid+=b.amt;
+}
+});
+
+let safe=bal-unpaid-buf;
+s3.classList.add("hidden");
+result.classList.remove("hidden");
+out.innerText="$"+safe.toFixed(2);
+}
+
+function restart(){location.reload();}
+
+renderBills();
+</script>
+
+</body>
+</html>
